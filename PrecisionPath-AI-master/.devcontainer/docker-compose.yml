@@ -1,0 +1,61 @@
+# For use with GitHub Codespaces
+version: '3.8'
+
+services:
+  # Frontend service
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+      - REACT_APP_API_URL=https://${CODESPACE_NAME}-8000.${GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN}/api
+    depends_on:
+      - backend
+  
+  # Backend service
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    environment:
+      - ENVIRONMENT=development
+      - SECRET_KEY=dev_only_key
+      - DATABASE_URL=mongodb://mongo:27017/precisionpath
+      - ML_API_URL=http://ml-model:8001
+    depends_on:
+      - mongo
+      - ml-model
+  
+  # Simplified ML model service
+  ml-model:
+    build:
+      context: ./ml-model
+      dockerfile: Dockerfile.direct
+    ports:
+      - "8001:8001" 
+    volumes:
+      - ./ml-model:/app
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ML_DEVELOPMENT_MODE=1
+  
+  # MongoDB database
+  mongo:
+    image: mongo:5.0
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=precisionpath
+
+volumes:
+  mongo_data:

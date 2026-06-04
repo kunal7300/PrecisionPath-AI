@@ -1,0 +1,62 @@
+{
+  "schema": "https://railway.app/railway.schema.json",
+  "build": {
+    "builder": "NIXPACKS",
+    "watchPatterns": [
+      "/backend/**",
+      "/frontend/**",
+      "/ml-model/**"
+    ]
+  },
+  "deploy": {
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 10
+  },
+  "services": {
+    "frontend": {
+      "dockerfile": "frontend/Dockerfile",
+      "healthcheck": {
+        "path": "/",
+        "interval": 10,
+        "timeout": 5,
+        "retries": 5
+      },
+      "envs": {
+        "REACT_APP_API_URL": "${RAILWAY_STATIC_URL}/api",
+        "REACT_APP_ML_MOCK": "true",
+        "PORT": "3000"
+      }
+    },
+    "backend": {
+      "dockerfile": "backend/Dockerfile",
+      "healthcheck": {
+        "path": "/api/health",
+        "interval": 10,
+        "timeout": 5,
+        "retries": 5
+      },
+      "envs": {
+        "ENVIRONMENT": "development",
+        "PORT": "8000",
+        "DATABASE_URL": "${{MongoDB.DATABASE_URL}}",
+        "ML_API_URL": "${ml-service.RAILWAY_STATIC_URL}",
+        "MOCK_ML_SERVICE": "false",
+        "SECRET_KEY": "${{SECRET_KEY}}"
+      }
+    },
+    "ml-service": {
+      "dockerfile": "ml-model/Dockerfile.direct",
+      "healthcheck": {
+        "path": "/health",
+        "interval": 10,
+        "timeout": 5,
+        "retries": 5
+      },
+      "envs": {
+        "PORT": "8001",
+        "PYTHONUNBUFFERED": "1",
+        "ML_DEVELOPMENT_MODE": "1"
+      }
+    }
+  }
+}

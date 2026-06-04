@@ -1,0 +1,140 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: ml-model
+  namespace: precisionpath
+  labels:
+    app: ml-model
+spec:
+  serviceName: "ml-model"
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ml-model
+  template:
+    metadata:
+      labels:
+        app: ml-model
+    spec:
+      terminationGracePeriodSeconds: 60
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - ml-model
+              topologyKey: "kubernetes.io/hostname"
+      containers:
+      - name: ml-model
+        image: precisionpath/precisionpath-ai:latest-ml
+        imagePullPolicy: Always
+        ports:
+        - containerPort: 8001
+          name: api
+        env:
+        - name: PYTHONUNBUFFERED
+          value: "1"
+        - name: MODEL_PATH
+          value: "/app/models"
+        - name: POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        volumeMounts:
+        - name: ml-storage
+          mountPath: /app/storage
+        - name: models-storage
+          mountPath: /app/models
+        resources:
+          limits:
+            cpu: "4"
+            memory: "8Gi"
+            nvidia.com/gpu: 1
+          requests:
+            cpu: "2"
+            memory: "4Gi"
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8001
+          initialDelaySeconds: 30
+          periodSeconds: 30
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /ready
+            port: 8001
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 3
+      volumes:
+      - name: ml-storage
+        persistentVolumeClaim:
+          claimName: ml-storage-pvc
+  volumeClaimTemplates:
+  - metadata:
+      name: models-storage
+    spec:
+      accessModes: ["ReadWriteOnce"]
+      storageClassName: "standard"
+      resources:
+        requests:
+          storage: 10Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-model
+  namespace: precisionpath
+spec:
+  selector:
+    app: ml-model
+  ports:
+  - port: 8001
+    targetPort: 8001
+    name: api
+  clusterIP: None
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-model-lb
+  namespace: precisionpath
+spec:
+  selector:
+    app: ml-model
+  ports:
+  - port: 8001
+    targetPort: 8001
+    name: api
+  type: ClusterIP
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ml-storage-pvc
+  namespace: precisionpath
+spec:
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 20Gi
+  storageClassName: "standard"

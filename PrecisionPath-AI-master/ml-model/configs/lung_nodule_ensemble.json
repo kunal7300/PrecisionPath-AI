@@ -1,0 +1,37 @@
+{
+  "name": "lung_nodule_ensemble",
+  "batch_size": 16,
+  "epochs": 50,
+  "validation_split": 0.2,
+  "augment": true,
+  "image_size": [224, 224],
+  "early_stopping_patience": 10,
+  "models": [
+    {
+      "type": "lung_nodule",
+      "name": "lung_densenet121",
+      "input_shape": [224, 224, 3],
+      "pretrained_model": "densenet121",
+      "trainable_layers": 20
+    },
+    {
+      "type": "lung_nodule",
+      "name": "lung_efficientnetb0",
+      "input_shape": [224, 224, 3],
+      "pretrained_model": "efficientnetb0",
+      "trainable_layers": -1
+    },
+    {
+      "type": "lung_nodule",
+      "name": "lung_resnet50",
+      "input_shape": [224, 224, 3],
+      "pretrained_model": "resnet50",
+      "trainable_layers": 30
+    }
+  ],
+  "ensemble": {
+    "name": "lung_nodule_ensemble",
+    "ensemble_strategy": "weighted_average",
+    "weights": [0.4, 0.4, 0.2]
+  }
+}

@@ -1,0 +1,25 @@
+# Minimal requirements for ML model component
+# Use only essential dependencies for development
+fastapi==0.68.0
+uvicorn==0.15.0
+numpy==1.21.2
+# Use a minimal OpenCV implementation
+opencv-python-headless==4.5.3.56
+pydicom==2.2.2
+# Use scikit-learn for basic ML functionality
+scikit-learn==1.0
+# Basic plotting and reporting
+matplotlib==3.4.3
+reportlab==3.6.1
+# API utilities
+python-multipart==0.0.5
+aiofiles==0.7.0
+# Minimal monitoring
+prometheus-client==0.17.1
+# Image processing
+pillow==9.4.0
+# Server
+gunicorn==20.1.0
+
+# NOTE: TensorFlow has been temporarily removed for development
+# Add 'tensorflow-cpu==2.10.0' for production use

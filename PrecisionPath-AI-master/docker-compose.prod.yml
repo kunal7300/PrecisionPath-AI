@@ -1,0 +1,176 @@
+# Production Docker Compose configuration for PrecisionPath AI
+version: '3.8'
+
+services:
+  # Frontend service
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile.prod
+    image: precisionpath/frontend:${TAG:-latest}
+    restart: always
+    ports:
+      - "443:443"
+      - "80:80"
+    environment:
+      - NODE_ENV=production
+      - API_URL=https://api.precisionpath.ai
+    volumes:
+      - frontend_cache:/var/cache/nginx
+      - ssl_certs:/etc/nginx/ssl
+    depends_on:
+      - backend
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "5"
+      driver: json-file
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+  
+  # Backend service
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.prod
+    image: precisionpath/backend:${TAG:-latest}
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - SECRET_KEY=${SECRET_KEY}
+      - DATABASE_URL=${MONGO_URL}
+      - ML_SERVICE_URL=http://ml-model:8001
+      - STORAGE_TYPE=${STORAGE_TYPE:-s3}
+      - STORAGE_BUCKET=${STORAGE_BUCKET:-precisionpath-scans}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASSWORD=${SMTP_PASSWORD}
+      - EMAILS_FROM_EMAIL=${EMAILS_FROM_EMAIL:-info@precisionpath.ai}
+    depends_on:
+      - mongo
+      - ml-model
+    logging: *default-logging    deploy:
+      resources:
+        limits:
+          cpus: '1.0'
+          memory: 1G
+      replicas: 3
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+  
+  # ML model service
+  ml-model:
+    build:
+      context: ./ml-model
+      dockerfile: Dockerfile.prod
+    image: precisionpath/ml-model:${TAG:-latest}
+    restart: always
+    ports:
+      - "8001:8001"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - MODEL_PATH=/app/models
+      - TF_FORCE_GPU_ALLOW_GROWTH=true
+      - LOG_LEVEL=INFO
+    volumes:
+      - ml_data:/app/storage
+      - ml_models:/app/models
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 4G
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+  
+  # MongoDB database
+  mongo:
+    image: mongo:5.0
+    restart: always
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+    environment:
+      - MONGO_INITDB_ROOT_USERNAME=${MONGO_USER:-admin}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_PASSWORD}
+      - MONGO_INITDB_DATABASE=precisionpath
+    command: ["--auth", "--bind_ip_all", "--replSet", "rs0"]
+    healthcheck:
+      test: echo 'db.runCommand("ping").ok' | mongo localhost:27017/test --quiet
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    logging: *default-logging
+  
+  # MongoDB replica set initialization
+  mongo-init:
+    image: mongo:5.0
+    restart: on-failure
+    depends_on:
+      - mongo
+    command: >
+      bash -c "sleep 10 && mongo --host mongo:27017 -u $${MONGO_USER:-admin} -p $${MONGO_PASSWORD} --authenticationDatabase admin --eval 'rs.initiate({_id: \"rs0\", members: [{_id: 0, host: \"mongo:27017\"}]})';"
+    environment:
+      - MONGO_USER=${MONGO_USER:-admin}
+      - MONGO_PASSWORD=${MONGO_PASSWORD}
+  
+  # Prometheus for monitoring
+  prometheus:
+    image: prom/prometheus:v2.42.0
+    restart: always
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"
+    logging: *default-logging
+  
+  # Grafana for visualization
+  grafana:
+    image: grafana/grafana:9.5.2
+    restart: always
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+      - grafana_data:/var/lib/grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_INSTALL_PLUGINS=grafana-piechart-panel
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    logging: *default-logging
+
+volumes:
+  mongo_data:
+  mongo_config:
+  ml_data:
+  ml_models:
+  frontend_cache:
+  ssl_certs:
+  prometheus_data:
+  grafana_data:

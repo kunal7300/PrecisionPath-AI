@@ -1,0 +1,79 @@
+# Production Dockerfile for PrecisionPath AI ML Service
+# Multi-stage build for optimized production image
+
+# Build stage
+FROM python:3.9-slim as build
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=off \
+    PIP_DISABLE_PIP_VERSION_CHECK=on
+
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY requirements.txt .
+RUN pip wheel --no-deps --wheel-dir /app/wheels -r requirements.txt
+
+# Final stage
+FROM nvidia/cuda:11.7.1-runtime-ubuntu20.04
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    DEBIAN_FRONTEND=noninteractive \
+    TF_FORCE_GPU_ALLOW_GROWTH=true \
+    PYTHONPATH=/app
+
+WORKDIR /app
+
+# Install Python and required system packages
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3.9 \
+    python3-pip \
+    python3.9-dev \
+    python3.9-venv \
+    libblas-dev \
+    liblapack-dev \
+    libatlas-base-dev \
+    libjpeg-dev \
+    libpng-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create a virtual environment and install dependencies
+COPY --from=build /app/wheels /wheels
+RUN python3.9 -m venv /venv && \
+    /venv/bin/pip install --no-cache --no-index --find-links=/wheels /wheels/* && \
+    rm -rf /wheels
+
+# Copy application code
+COPY . .
+
+# Create a non-root user
+RUN groupadd -g 1000 modeluser && \
+    useradd -u 1000 -g modeluser -s /bin/bash -m modeluser && \
+    mkdir -p /app/storage && \
+    chown -R modeluser:modeluser /app/storage
+
+# Switch to non-root user
+USER modeluser
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8001/health || exit 1
+
+# Expose port
+EXPOSE 8001
+
+# Set Python path
+ENV PATH="/venv/bin:$PATH"
+
+# Start the ML API
+CMD ["python", "-m", "api.ml_api"]

@@ -1,0 +1,29 @@
+fastapi==0.100.0
+uvicorn==0.22.0
+python-multipart==0.0.6
+python-jose==3.3.0
+passlib==1.7.4
+bcrypt==4.0.1
+motor==3.2.0
+httpx==0.24.1
+python-dotenv==1.0.0
+PyPDF2==3.0.1
+email-validator==2.0.0
+pydantic==2.0.3
+Jinja2==3.1.2
+aiofiles==23.1.0
+
+# Storage services
+boto3==1.28.38
+azure-storage-blob==12.17.0
+pydicom==2.4.3
+pillow==9.5.0
+
+# Caching and performance
+redis==4.6.0
+orjson==3.9.7
+
+# Monitoring
+opentelemetry-api==1.20.0
+opentelemetry-sdk==1.20.0
+opentelemetry-exporter-otlp==1.20.0

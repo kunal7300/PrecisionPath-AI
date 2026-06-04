@@ -1,0 +1,76 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: data-retention-policy
+  namespace: precisionpath
+spec:
+  schedule: "0 3 * * *"  # Run at 3:00 AM every day
+  concurrencyPolicy: Forbid  # Don't allow concurrent executions
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          containers:
+          - name: retention
+            image: precisionpath/backend:latest
+            imagePullPolicy: Always
+            command:
+            - python
+            - /app/scripts/apply_retention_policies.py
+            env:
+              - name: ENVIRONMENT
+                valueFrom:
+                  configMapKeyRef:
+                    name: precisionpath-config
+                    key: ENVIRONMENT
+              - name: MONGODB_URL
+                valueFrom:
+                  secretKeyRef:
+                    name: precisionpath-secrets
+                    key: MONGODB_URL
+              # Storage service configuration
+              - name: STORAGE_TYPE
+                valueFrom:
+                  configMapKeyRef:
+                    name: precisionpath-config
+                    key: STORAGE_TYPE
+              # S3 credentials if using S3
+              - name: AWS_ACCESS_KEY_ID
+                valueFrom:
+                  secretKeyRef:
+                    name: precisionpath-secrets
+                    key: AWS_ACCESS_KEY_ID
+              - name: AWS_SECRET_ACCESS_KEY
+                valueFrom:
+                  secretKeyRef:
+                    name: precisionpath-secrets
+                    key: AWS_SECRET_ACCESS_KEY
+              - name: S3_BUCKET_NAME
+                valueFrom:
+                  configMapKeyRef:
+                    name: precisionpath-config
+                    key: S3_BUCKET_NAME
+              # Azure credentials if using Azure
+              - name: AZURE_STORAGE_CONNECTION_STRING
+                valueFrom:
+                  secretKeyRef:
+                    name: precisionpath-secrets
+                    key: AZURE_STORAGE_CONNECTION_STRING
+              - name: AZURE_CONTAINER_NAME
+                valueFrom:
+                  configMapKeyRef:
+                    name: precisionpath-config
+                    key: AZURE_CONTAINER_NAME
+              # Data Retention Configuration
+              - name: DATA_RETENTION_ENABLED
+                value: "true"
+              - name: SCAN_IMAGES_RETENTION_DAYS
+                value: "2555"  # 7 years
+              - name: REPORTS_RETENTION_DAYS
+                value: "2555"  # 7 years
+              - name: USER_DATA_RETENTION_DAYS
+                value: "1825"  # 5 years
+          restartPolicy: OnFailure

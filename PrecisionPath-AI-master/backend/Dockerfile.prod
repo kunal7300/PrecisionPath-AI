@@ -1,0 +1,61 @@
+# Production Dockerfile for PrecisionPath AI Backend
+# Multi-stage build for optimized production image
+
+# Build stage
+FROM python:3.9-slim as build
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=off \
+    PIP_DISABLE_PIP_VERSION_CHECK=on
+
+WORKDIR /app
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gcc \
+    libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python dependencies
+COPY requirements.prod.txt .
+RUN pip wheel --no-deps --wheel-dir /app/wheels -r requirements.prod.txt
+
+# Final stage
+FROM python:3.9-slim
+
+# Create non-root user
+RUN groupadd -g 1000 appuser && \
+    useradd -u 1000 -g appuser -s /bin/bash -m appuser
+
+# Set environment variables
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/home/appuser/.local/bin:$PATH" \
+    ENVIRONMENT="production"
+
+WORKDIR /app
+
+# Install dependencies
+COPY --from=build /app/wheels /wheels
+RUN pip install --no-cache --no-index --find-links=/wheels --user $(whoami) /wheels/* \
+    && rm -rf /wheels
+
+# Copy application code
+COPY --chown=appuser:appuser . .
+
+# Switch to non-root user
+USER appuser
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8000/api/v1/health || exit 1
+
+# Set up the entrypoint
+COPY --chown=appuser:appuser ./docker-entrypoint.sh /app/docker-entrypoint.sh
+RUN chmod +x /app/docker-entrypoint.sh
+
+EXPOSE 8000
+
+ENTRYPOINT ["/app/docker-entrypoint.sh"]

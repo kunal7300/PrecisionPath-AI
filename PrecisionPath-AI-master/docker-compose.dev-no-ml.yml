@@ -1,0 +1,48 @@
+# Docker Compose configuration for development without ML model
+version: '3.8'
+
+services:
+  # Frontend service
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+      - REACT_APP_API_URL=http://localhost:8000/api
+    depends_on:
+      - backend
+  
+  # Backend service with mock ML responses
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    environment:
+      - ENVIRONMENT=development
+      - SECRET_KEY=changeme_in_production
+      - DATABASE_URL=mongodb://mongo:27017/precisionpath
+      - ML_API_URL=mock
+      - MOCK_ML_RESPONSES=true
+    depends_on:
+      - mongo
+  
+  # MongoDB database
+  mongo:
+    image: mongo:5.0
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=precisionpath
+
+volumes:
+  mongo_data:

@@ -1,0 +1,87 @@
+# Production Dockerfile for PrecisionPath AI frontend
+# Multi-stage build for optimized production image
+
+# Build stage
+FROM node:18-alpine as build
+
+# Set working directory
+WORKDIR /app
+
+# Copy package.json and package-lock.json
+COPY package*.json ./
+
+# Install dependencies
+RUN npm ci
+
+# Copy source code
+COPY . .
+
+# Build the application
+RUN npm run build
+
+# Production stage
+FROM nginx:alpine
+
+# Create directory for SSL
+RUN mkdir -p /etc/nginx/ssl
+
+# Install openssl for SSL certificate generation
+RUN apk add --no-cache openssl bash curl
+
+# Copy Nginx configuration and SSL setup script
+COPY nginx/nginx.conf /etc/nginx/templates/default.conf.template
+COPY nginx/ssl-setup.sh /docker-entrypoint.d/40-ssl-setup.sh
+
+# Make the SSL setup script executable
+RUN chmod +x /docker-entrypoint.d/40-ssl-setup.sh
+
+# Copy built assets
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /app/dist/favicon.ico /usr/share/nginx/html/favicon.ico
+COPY public/error.html /usr/share/nginx/html/error.html
+
+# Create a dynamic environment config script
+RUN echo '#!/bin/sh' > /docker-entrypoint.d/30-environment-config.sh && \
+    echo 'cat > /usr/share/nginx/html/env-config.js << EOF' >> /docker-entrypoint.d/30-environment-config.sh && \
+    echo 'window.ENV = {' >> /docker-entrypoint.d/30-environment-config.sh && \
+    echo '  API_URL: "${API_URL:-http://backend:8000}",' >> /docker-entrypoint.d/30-environment-config.sh && \
+    echo '  ML_URL: "${ML_URL:-http://ml-service:8001}",' >> /docker-entrypoint.d/30-environment-config.sh && \
+    echo '  ENVIRONMENT: "${NODE_ENV:-production}",' >> /docker-entrypoint.d/30-environment-config.sh && \
+    echo '  APP_VERSION: "${APP_VERSION:-1.0.0}",' >> /docker-entrypoint.d/30-environment-config.sh && \
+    echo '  FOOTER_TEXT: "${FOOTER_TEXT:-© 2025 PrecisionPath AI}",' >> /docker-entrypoint.d/30-environment-config.sh && \
+    echo '};' >> /docker-entrypoint.d/30-environment-config.sh && \
+    echo 'EOF' >> /docker-entrypoint.d/30-environment-config.sh && \
+    chmod +x /docker-entrypoint.d/30-environment-config.sh
+
+# Add security headers to a separate file to be included
+RUN echo "add_header X-Content-Type-Options nosniff;" > /etc/nginx/conf.d/security-headers.conf && \
+    echo "add_header X-Frame-Options DENY;" >> /etc/nginx/conf.d/security-headers.conf && \
+    echo "add_header X-XSS-Protection \"1; mode=block\";" >> /etc/nginx/conf.d/security-headers.conf && \
+    echo "add_header Strict-Transport-Security \"max-age=31536000; includeSubDomains\" always;" >> /etc/nginx/conf.d/security-headers.conf && \
+    echo "add_header Content-Security-Policy \"default-src 'self'; connect-src 'self' https://* http://*; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';\";" >> /etc/nginx/conf.d/security-headers.conf && \
+    echo "add_header Referrer-Policy no-referrer-when-downgrade;" >> /etc/nginx/conf.d/security-headers.conf && \
+    echo "add_header Permissions-Policy \"camera=(), microphone=(), geolocation=()\";" >> /etc/nginx/conf.d/security-headers.conf
+
+# Set up the environment template processing
+ENV API_URL=http://backend:8000
+ENV ML_URL=http://ml-service:8001
+ENV NGINX_ENVSUBST_TEMPLATE_DIR=/etc/nginx/templates
+ENV NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx/conf.d
+
+# Add health check with improved reliability
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -f http://localhost/health || exit 1
+
+# Create non-root user for better security
+RUN addgroup -g 101 -S nginx_group && \
+    adduser -S -D -H -u 101 -h /var/cache/nginx -s /sbin/nologin -G nginx_group -g nginx nginx_user && \
+    chown -R nginx_user:nginx_group /var/cache/nginx /etc/nginx/conf.d /usr/share/nginx/html /etc/nginx/ssl
+
+# Use non-root user
+USER 101
+
+# Expose ports
+EXPOSE 80 443
+
+# Start Nginx
+CMD ["nginx", "-g", "daemon off;"]

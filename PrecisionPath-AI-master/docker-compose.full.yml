@@ -1,0 +1,64 @@
+# Docker Compose configuration for PrecisionPath AI (Full version with direct ML build)
+version: '3.8'
+
+services:
+  # Frontend service
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    environment:
+      - NODE_ENV=development
+      - REACT_APP_API_URL=http://localhost:8000/api
+    depends_on:
+      - backend
+  
+  # Backend service
+  backend:
+    build:
+      context: ./backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./backend:/app
+    environment:
+      - ENVIRONMENT=development
+      - SECRET_KEY=changeme_in_production
+      - DATABASE_URL=mongodb://mongo:27017/precisionpath
+      - ML_API_URL=http://ml-model:8001
+      - ML_DEVELOPMENT_MODE=1  # Indicate that ML service might have limited functionality
+    depends_on:
+      - mongo
+      - ml-model
+  
+  # ML model service (using direct build strategy)
+  ml-model:
+    build:
+      context: ./ml-model
+      dockerfile: Dockerfile.direct
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./ml-model:/app
+      - ml_data:/app/storage
+    environment:
+      - PYTHONUNBUFFERED=1
+      - ML_DEVELOPMENT_MODE=1
+  
+  # MongoDB database
+  mongo:
+    image: mongo:5.0
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=precisionpath
+
+volumes:
+  mongo_data:
+  ml_data:

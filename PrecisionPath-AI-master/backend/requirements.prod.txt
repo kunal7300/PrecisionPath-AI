@@ -1,0 +1,36 @@
+# Production requirements for PrecisionPath AI backend
+fastapi==0.95.1
+uvicorn[standard]==0.22.0
+motor==3.1.2
+pydantic==1.10.7
+python-jose[cryptography]==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.6
+email-validator==2.0.0
+aiofiles==23.1.0
+httpx==0.24.0
+tenacity==8.2.2
+pymongo==4.3.3
+python-dotenv==1.0.0
+jinja2==3.1.2
+numpy==1.23.5
+opencv-python-headless==4.7.0.72
+scikit-image==0.20.0
+gunicorn==20.1.0
+sentry-sdk==1.29.2
+prometheus-client==0.17.1
+
+# Storage services
+boto3==1.28.38      # For S3 storage
+azure-storage-blob==12.17.0  # For Azure Blob storage
+pydicom==2.4.3      # For DICOM file handling
+pillow==9.5.0       # For image processing
+
+# Caching and performance
+redis==4.6.0         # For distributed caching
+orjson==3.9.7        # Faster JSON parsing
+
+# Monitoring
+opentelemetry-api==1.20.0
+opentelemetry-sdk==1.20.0
+opentelemetry-exporter-otlp==1.20.0

@@ -1,0 +1,37 @@
+{
+  "name": "brain_tumor_ensemble",
+  "batch_size": 16,
+  "epochs": 50,
+  "validation_split": 0.2,
+  "augment": true,
+  "image_size": [224, 224],
+  "early_stopping_patience": 10,
+  "models": [
+    {
+      "type": "brain_tumor",
+      "name": "brain_densenet121",
+      "input_shape": [224, 224, 3],
+      "pretrained_model": "densenet121",
+      "trainable_layers": 20
+    },
+    {
+      "type": "brain_tumor",
+      "name": "brain_efficientnetb4",
+      "input_shape": [224, 224, 3],
+      "pretrained_model": "efficientnetb4",
+      "trainable_layers": -1
+    },
+    {
+      "type": "brain_tumor",
+      "name": "brain_densenet_medical",
+      "input_shape": [224, 224, 3],
+      "pretrained_model": "densenet-121-medical",
+      "trainable_layers": -1
+    }
+  ],
+  "ensemble": {
+    "name": "brain_tumor_ensemble",
+    "ensemble_strategy": "stacked",
+    "weights": null
+  }
+}
